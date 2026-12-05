@@ -1,0 +1,70 @@
+====================================================================================================================
+QWEN4-35B-A3B FULL PUBLIC QUALITY BENCHMARK: ORIGINAL BF16 (Modal B200) vs RUN G2 (RTX 5090)
+====================================================================================================================
+Reference : Qwen4-35B-A3B_ORIGINAL_BF16_B200 | model=Qwen/Qwen4-35B-A3B | eval_wall=393.71s | meta={'gpu': 'NVIDIA B200, 183359 MiB, 620.70.06', 'versions': 'vllm=0.35.0rc1.dev290+gf8d351340.d20261205 torch=2.16.0.dev20261116+cu135', 'disk_size': '106G\t/tmp/qwen4_bf16', 'quantization_config': None, 'download_s': 81.8, 'vllm_boot_s': 290.2, 'b200_total_s': 770.8}
+Candidate : RunG2_NVFP4_FP8s6_NVFP4KV_RTX5090 | model=RadixArk/Qwen4-35B-A3B-NVFP4 | eval_wall=165.16s | workers={'ppl_2k': 1, 'ppl_8k': 1, 'mc': 4, 'gen': 2}
+
+Execution precision path notes:
+  - Part A (PPL echo=True, ctx=2048/8192): Run G2 uses Cutlass W8A8 dynamic per-token FP8 on dense layers + lm_head.
+  - Part B1 (MMLU-Pro / Belebele-PL 1-tok MC): prefill W8A8 -> final logit FP8 + NVFP4 MoE + FP8 PLE.
+  - Part B2-B4 (HumanEval / MATH-500 / Polish-20, gen_workers=2): M <= 16 <= 24 -> 100% Triton W8A16 (BF16 act) + DFlash2!
+
+--------------------------------------------------------------------------------------------------------------------
+PART A — EXACT PER-TOKEN PERPLEXITY & TOP-5 LOGPROB DRIFT (493,351 total scored tokens; 427,823 unique 2K tokens)
+--------------------------------------------------------------------------------------------------------------------
+Domain                   N | PPL BF16   PPL G2     dPPL   dPPL%           95% CI%      t | med|d| p95|d| |  Top1%  G2@5%     KL5    d>1/d<-1
+--------------------------------------------------------------------------------------------------------------------------------------------
+wikitext2_test     296,815 |   7.2383   7.3277  +0.0894  +1.24%   [+1.03%,+1.44%] +11.83 | 0.1045 1.1554 | 87.09% 99.13% 0.05470 10013/9150 
+pl_wiki             65,504 |   6.7357   6.8322  +0.0965  +1.43%   [+0.92%,+1.94%]  +5.54 | 0.0638 1.4049 | 87.40% 99.12% 0.07111  3159/2832 
+python_csn          65,504 |   2.2168   2.2629  +0.0462  +2.08%   [+1.64%,+2.52%]  +9.35 | 0.0053 1.0532 | 93.17% 99.44% 0.05582  1943/1514 
+wikitext2_long8k    65,528 |   6.6424   6.7334  +0.0910  +1.37%   [+0.96%,+1.78%]  +6.65 | 0.0974 1.0669 | 87.88% 99.31% 0.05049  1962/1748 
+--------------------------------------------------------------------------------------------------------------------------------------------
+UNIQUE_2K_TOTAL    427,823 |   5.9726   6.0559  +0.0833  +1.39%   [+1.22%,+1.57%] +15.62 | 0.0762 1.1891 | 88.07% 99.23% 0.06055 15115/13496
+
+Controlled NVFP4 QSA KV check (exact same first 65,536 WikiText-2 tok): ctx=2048 -> BF16=7.3477, G2=7.4348 (+1.19%) | ctx=8192 -> BF16=6.6424, G2=6.7334 (+1.37%)
+  8K position quartile drift: Q1 (1-2047): BF16=7.417 G2=7.542 dPPL=+1.67% | Q2 (2048-4095): BF16=6.808 G2=6.877 dPPL=+1.02% | Q3 (4096-6143): BF16=6.119 G2=6.215 dPPL=+1.57% | Q4 (6144-8191): BF16=6.301 G2=6.377 dPPL=+1.22%
+
+--------------------------------------------------------------------------------------------------------------------
+PART B1 — LOGPROB MULTIPLE CHOICE (MMLU-Pro 500 10-way + Belebele-PL 300 4-way)
+--------------------------------------------------------------------------------------------------------------------
+  MMLU-Pro (10-way)    n=500 | BF16=282/500 (56.40%) | G2=301/500 (60.20%) | delta=+3.80 pp | agree=75.20% | flips BF✓G2✗=26 vs BF✗G2✓=45 (McNemar p=0.0319) | KL=0.6705
+    Per-category (BF16→G2): biology:33/36→34/36 | business:14/36→14/36 | chemistry:9/36→13/36 | computer science:19/36→20/36 | economics:25/36→24/36 | engineering:13/36→18/36 | health:26/36→22/36 | history:22/36→26/36 | law:20/36→21/36 | math:18/36→20/36 | other:24/35→29/35 | philosophy:27/35→27/35 | physics:9/35→11/35 | psychology:23/35→22/35
+  Belebele-PL (4-way)  n=300 | BF16=270/300 (90.00%) | G2=274/300 (91.33%) | delta=+1.33 pp | agree=93.67% | flips BF✓G2✗=7 vs BF✗G2✓=11 (McNemar p=0.4807) | KL=0.2407
+
+--------------------------------------------------------------------------------------------------------------------
+PART B2 — HUMANEVAL FULL 164/164 (isolated subprocess execution, timeout=5s, temp=0.0, W8A16 decode)
+--------------------------------------------------------------------------------------------------------------------
+  HumanEval pass@1 n=164 | BF16=153/164 (93.29%) | G2=154/164 (93.90%) | delta=+0.61 pp | flips BF✓G2✗=4 vs BF✗G2✓=5 (McNemar p=1.0000) | exact_code_match=85/164 | gen_tok BF16=34,092 G2=33,576
+    BF16✓ G2✗ (4): ['HumanEval/32', 'HumanEval/75', 'HumanEval/125', 'HumanEval/147']
+    BF16✗ G2✓ (5): ['HumanEval/91', 'HumanEval/101', 'HumanEval/108', 'HumanEval/118', 'HumanEval/127']
+    Both✗     (6): ['HumanEval/93', 'HumanEval/120', 'HumanEval/129', 'HumanEval/130', 'HumanEval/132', 'HumanEval/145']
+      [BF✓ G2✗] HumanEval/32: G2_err=AssertionError
+      [BF✓ G2✗] HumanEval/75: G2_err=AssertionError
+      [BF✓ G2✗] HumanEval/125: G2_err=AssertionError
+      [BF✓ G2✗] HumanEval/147: G2_err=AssertionError
+      [BF✗ G2✓] HumanEval/91: BF16_err=AssertionError: Test 2
+      [BF✗ G2✓] HumanEval/101: BF16_err=AssertionError
+      [BF✗ G2✓] HumanEval/108: BF16_err=AssertionError
+      [BF✗ G2✓] HumanEval/118: BF16_err=IndexError: string index out of range
+      [BF✗ G2✓] HumanEval/127: BF16_err=AssertionError
+
+--------------------------------------------------------------------------------------------------------------------
+PART B3 — MATH-500 HARD 50 (25x L4 + 25x L5, enable_thinking=True, max_tok=2560, sympy=True, latex_parser=True)
+--------------------------------------------------------------------------------------------------------------------
+  MATH-500 Hard n=50 | BF16=45/50 ( 90.0%, trunc=4) | G2=47/50 ( 94.0%, trunc=2) | delta= +4.0 pp | flips BF✓G2✗=1 vs BF✗G2✓=3 (McNemar p=0.6250) | gen_tok BF16=41,636 G2=42,215
+    Level 4: BF16=22/25 (88.0%) | G2=23/25 (92.0%) | delta=+4.0 pp
+    Level 5: BF16=23/25 (92.0%) | G2=24/25 (96.0%) | delta=+4.0 pp
+    --- BF✓ G2✗ (1) ---
+      L5 test/precalculus/1133.json (Precalculus): gold='3R^2' | BF16='3R^2' (length,2560t) | G2=None (length,2560t)
+    --- BF✗ G2✓ (3) ---
+      L4 test/intermediate_algebra/1411.json (Intermediate Algebra): gold='440' | BF16=None (length,2560t) | G2='440' (stop,1790t)
+      L5 test/geometry/561.json (Geometry): gold='\\frac{7}{2}' | BF16=None (length,2560t) | G2='\\dfrac{7}{2}' (stop,796t)
+      L5 test/prealgebra/1930.json (Prealgebra): gold='7' | BF16=None (length,2560t) | G2='n=7' (stop,1598t)
+    --- Both✗ (2) ---
+      L4 test/prealgebra/874.json (Prealgebra): gold='116' | BF16='64' (stop,1170t) | G2=None (length,2560t)
+      L4 test/counting_and_probability/430.json (Counting & Probability): gold='\\frac{1}{3}' | BF16='\\dfrac{1}{6}' (stop,625t) | G2='\\dfrac{1}{6}' (stop,680t)
+
+--------------------------------------------------------------------------------------------------------------------
+PART B4 — POLISH HARD 20 (CJK leakage, EN code-switching detector, 5 objective logic/math tasks)
+--------------------------------------------------------------------------------------------------------------------
+  Polish Hard n=20 | CJK chars: BF16=0 vs G2=0 | EN code-switch prompts flagged: BF16=0/20 vs G2=0/20 | Objective logic/math: BF16=5/5 vs G2=5/5

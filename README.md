@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B-NVFP4 + DFlash2 on a Single RTX 5090 (vLLM `sm_120` Tuning)
 
-> **Unmodified RadixArk disk weights** · **`142K → 824,777` tokens KV cache (`5.79×`)** · **`10.0 ms → 5.7–5.9 ms/step` (`632.6 tok/s` AVG `c=1`, up to `948.8 tok/s` JSON / `1,448.7 tok/s` `c=8`)** · **`31.3–31.8K tok/s` cold real-code prefill (`36.6K tok/s` synthetic, `111K` Needle EXACT in `3.09 s`, `125K` Needle EXACT in `3.58 s`)** — all on a **single 32 GiB RTX 5090** (`PCIe 4.0 x16`, 6-core Ryzen 5 5600, 62 GiB host RAM).
+> **Unmodified RadixArk disk weights** · **`142K → 824,777` tokens KV cache (`5.79×`)** · **`10.0 ms → 5.7–5.9 ms/step` (`632.6 tok/s` AVG `c=1`, up to `948.8 tok/s` JSON / `1,020 tok/s` `MATH-500` `c=2` / `1,448.7 tok/s` `c=8`)** · **`31.3–31.8K tok/s` cold real-code prefill (`36.6K tok/s` synthetic, `125K` Needle EXACT in `3.58 s`)** · **Verified `+1.39%` PPL vs. original unquantized `BF16` (`427.8K` tok), `93.9%` `HumanEval`, `47/50` `MATH-500` L4–L5 tie** — all on a **single 32 GiB RTX 5090** (`PCIe 4.0 x16`, 6-core Ryzen 5 5600, 62 GiB host RAM).
 
 No third-party repacked model formats, no disk weight mutation, and no runtime loss of `temp=0` determinism. Everything lives as 11 clean, non-overlapping patches over vLLM & FlashInfer, a single hybrid Triton FP8 kernel, launch/benchmark scripts, an offline Chat UI with in-process NVML telemetry, and a verified `systemd` VF-offset service.
 
@@ -114,6 +114,36 @@ Hardware decode step latency stays **`5.7–6.3 ms/step` (`158–174 steps/s`)**
 
 ---
 
+## Quality & Perplexity vs. Original Unquantized `Qwen/Qwen4-35B-A3B` (`BF16` on `B200`)
+
+Measured end-to-end against full unquantized **`Qwen/Qwen4-35B-A3B`** (`quantization_config=null`, `106 GB` disk, **`65.45 GiB` VRAM** + pinned `BF16` PLE, `BF16` KV, `FP32` Mamba SSM) on a Modal `NVIDIA B200 180 GiB` vs. our live **`Run G2`** (`44 GB` disk, **`20.19 GiB` VRAM = `3.24×` smaller**, `NVFP4` MoE + `FP8` PLE + online `FP8 s6` dense/`lm_head` + `NVFP4` QSA KV + `mem+3000/gpc+200`). Full methodology, `8K` quartile check, and per-task flips live in **[`docs/quality_eval_bf16_vs_runG2.md`](docs/quality_eval_bf16_vs_runG2.md)** and [`logs/full_eval_report.txt`](logs/full_eval_report.txt).
+
+### Per-Token Perplexity (`493,351` Total Scored Tokens · `427,823` Unique `2K` Tokens, `Cutlass W8A8` path)
+
+| Public Dataset | Scored `N` | `PPL BF16` | `PPL Run G2` | `ΔPPL %` (`95% CI`) | `Top-1` | `G2∈BF@5` | `KL₅` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `wikitext2_test` *(full official test, `145×2048`)* | `296,815` | `7.2383` | `7.3277` | **`+1.24%`** `[+1.03%, +1.44%]` | `87.09%` | `99.13%` | `0.0547` |
+| `pl_wiki` *(`wikimedia/wikipedia 20231101.pl`, `32×2048`)* | `65,504` | `6.7357` | `6.8322` | **`+1.43%`** `[+0.92%, +1.94%]` | `87.40%` | `99.12%` | `0.0711` |
+| `python_csn` *(`code_search_net` Python test, `32×2048`)* | `65,504` | `2.2168` | `2.2629` | **`+2.08%`** `[+1.64%, +2.52%]` | `93.17%` | `99.44%` | `0.0558` |
+| **Unique 2K Total** | **`427,823`** | **`5.9726`** | **`6.0559`** | **`+1.39%`** `[+1.22%, +1.57%]` | **`88.07%`** | **`99.23%`** | **`0.0606`** |
+| `wikitext2_long8k` *(`8×8192`, `NVFP4` QSA KV stress)* | `65,528` | `6.6424` | `6.7334` | **`+1.37%`** `[+0.96%, +1.78%]` | `87.88%` | `99.31%` | `0.0505` |
+
+*Same first `65,536` WikiText-2 tokens: `ctx=2048` is `+1.19%` vs `ctx=8192` `+1.37%`, with flat position quartiles (`Q1 +1.67%`, `Q2 +1.02%`, `Q3 +1.57%`, `Q4 +1.22%`) — zero `NVFP4` QSA KV error accumulation up to `8K`.*
+
+### Downstream Benchmarks (`temp=0.0`, `seed=42`, Run G2 `c=2` → 100% `Triton W8A16` + `DFlash2` decode)
+
+| Benchmark (`N`) | `BF16` (`B200`) | `Run G2` (`RTX 5090`) | `Δ` | Flips (`BF✓G2✗ / BF✗G2✓`) | McNemar `p` | Run G2 Speed |
+|---|---:|---:|---:|---:|---:|---:|
+| **`HumanEval`** *(full `164/164`, real unit tests `pass@1`)* | `153/164` (`93.29%`) | **`154/164` (`93.90%`)** | `+0.61 pp` | `4 / 5` (`85` exact) | `1.0000` | `725.9 tok/s` (`46.3 s`) |
+| **`MATH-500 Hard`** *(`25×L4 + 25×L5`, `<think>`, audited)* | `47/50` (`94.0%`)* | **`47/50` (`94.0%`)** | **`0.0 pp`** | `1 / 1` | `1.0000` | **`1,020.4 tok/s`** (`41.4 s`) |
+| **`Belebele-PL`** *(`300` Polish reading comp, 4-way)* | `270/300` (`90.00%`) | **`274/300` (`91.33%`)** | `+1.33 pp` | `7 / 11` (`93.7%` agree) | `0.4807` | `11.0 s` |
+| **`MMLU-Pro`** *(`500`, 14 subjects, 10-way `0-shot no-CoT`)* | `282/500` (`56.40%`) | **`301/500` (`60.20%`)** | `+3.80 pp`† | `26 / 45` (`75.2%` agree) | `0.0319` | `18.4 s` |
+| **`Polish Hard 20`** *(tech/law/lit/grammar/logic)* | `5/5`, `0` CJK, `0/20` EN CS | `5/5`, `0` CJK, `0/20` EN CS | `0` | — | — | `404.4 tok/s` (`15.5 s`) |
+
+<sup>*Strict automated `\boxed{}` at `max_tokens=2560` is `45/50` vs `47/50` (`p=0.625`); `2` BF16 traces had already finished `</think>` with exact answers (`440`, `7/2`) before hitting the writeup length cap, so the true audited reasoning score is an exact **`47/50` vs `47/50` tie**. †Zero-shot `no-CoT` 1-token `MMLU-Pro` reflects lower `B/D` guess bias on hard STEM calculations rather than extra knowledge (`13` of `+19` net flips were `no-CoT` STEM guesses); see [`docs/quality_eval_bf16_vs_runG2.md`](docs/quality_eval_bf16_vs_runG2.md). Entire `493K`-token + `1,034`-task suite finished in **`165.2 s` (`2m 45s`)** on RTX 5090.</sup>
+
+---
+
 ## Why `nsys` Ruled Out Rewriting vLLM in Rust for Decode Speed
 
 Nsight Systems captures (`--trace=cuda,nvtx --cuda-graph-trace=node`) on Run D (20 decode steps) and Run E (`c=1 M=8` + `c=4 M=32`, 87,584 events) showed:
@@ -211,6 +241,10 @@ bash scripts/start_chat_ui.sh
 ```bash
 # Full uncached decode + concurrency + prefill + Needle 55.8K/111.2K suite
 python scripts/bench_suite_qwen4.py --url http://127.0.0.1:8002 --tag my_run
+
+# Full 493K-token PPL + MMLU-Pro + Belebele-PL + HumanEval + MATH-500 Hard quality suite (see docs/quality_eval_bf16_vs_runG2.md)
+python scripts/eval/build_full_eval_suite.py --tokenizer /path/to/RadixArk-Qwen4-35B-A3B-NVFP4
+python scripts/eval/run_eval_client.py --url http://127.0.0.1:8002 --model RadixArk/Qwen4-35B-A3B-NVFP4 --label RunG2 --out ./full_results_runG2.json.gz
 
 # Stepwise GDDR7 OC + ECC-retry guard + full-VRAM bit-exact memtest (stop vLLM first!)
 sudo python scripts/test_gddr7_oc.py --max-gbps 32.0 --step-gbps 1.0 --memtest-gb 29.5 --memtest-passes 2
