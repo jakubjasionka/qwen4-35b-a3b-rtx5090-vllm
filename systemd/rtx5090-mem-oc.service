@@ -1,0 +1,15 @@
+[Unit]
+Description=RTX 5090 Verified NVML VF Offsets (GDDR7 +3000 = 31.0 Gbps P0, GPC +200 MHz, stock 600W cap)
+After=nvidia-persistenced.service
+Wants=nvidia-persistenced.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Safety: pure stdlib ctypes helper, no /mnt/d dependency, stock 600W hard VBIOS power cap untouched.
+# Change "3000 200" -> "3000 0" to keep only GDDR7 31.0 Gbps without core boost offset.
+ExecStart=/usr/bin/python3 /usr/local/sbin/rtx5090-mem-oc.py 3000 200
+ExecStop=/usr/bin/python3 /usr/local/sbin/rtx5090-mem-oc.py 0 0
+
+[Install]
+WantedBy=multi-user.target
