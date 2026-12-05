@@ -1,0 +1,30 @@
+--- a/vllm/models/qwen4_exp/nvidia/hyperconnection.py
++++ b/vllm/models/qwen4_exp/nvidia/hyperconnection.py
+@@ -164,6 +164,7 @@
+         )
+         if self._use_hc_up_gate_mix_small_m and (
+             current_platform.is_device_capability_family(100)
++            or current_platform.is_device_capability_family(120)
+             or current_platform.is_device_capability(90)
+         ):
+             # CuTe DSL is imported only where the kernel can run.
+@@ -218,6 +219,7 @@
+         # LoRA wraps the module after __init__; its delta must not be skipped.
+         lora = not isinstance(self.input_mix_weight_up, ReplicatedLinear)
+         sm100 = current_platform.is_device_capability_family(100)
++        sm120 = current_platform.is_device_capability_family(120)
+         sm90 = current_platform.is_device_capability(90)
+ 
+         if not lora and sm100 and self._use_hc_up_gate_mix_tcgen05:
+@@ -227,8 +229,9 @@
+                 return hc_up_gate_mix_small_m(lowrank, xn, w_up)
+             return hc_up_gate_mix_tcgen05(lowrank, xn, w_up)
+ 
+-        if not lora and sm90:
+-            if self._use_hc_up_gate_mix_small_m and num_tokens <= 16:
++        if not lora and (sm90 or sm120):
++            small_m_limit = 64 if sm120 else 16
++            if self._use_hc_up_gate_mix_small_m and num_tokens <= small_m_limit:
+                 from .ops.cute_dsl.hc_up_gate_mix_small_m import hc_up_gate_mix_small_m
+ 
+                 return hc_up_gate_mix_small_m(lowrank, xn, w_up)

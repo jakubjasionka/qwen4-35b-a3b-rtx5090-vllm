@@ -1,0 +1,32 @@
+--- a/flashinfer/jit/qsa_sparse_paged.py
++++ b/flashinfer/jit/qsa_sparse_paged.py
+@@ -27,6 +27,6 @@
+             jit_env.FLASHINFER_CSRC_DIR / "qsa_sparse_paged_jit_binding.cu",
+         ],
+         extra_cuda_cflags=current_compilation_context.get_nvcc_flags_list(
+-            supported_major_versions=[8, 9]
++            supported_major_versions=[8, 9, 12]
+         ),
+     )
+--- a/flashinfer/sparse.py
++++ b/flashinfer/sparse.py
+@@ -2390,7 +2390,7 @@
+     )  # kept for the signature; the split rule does not depend on it
+     device = q.device
+     major = get_compute_capability(device)[0]
+-    if major not in (8, 9):
++    if major not in (8, 9, 12):
+         raise RuntimeError(
+             f"QSA sparse paged attention supports SM80 through SM90, got SM{major}x"
+         )
+--- a/vllm/models/qwen4_exp/nvidia/qsa.py
++++ b/vllm/models/qwen4_exp/nvidia/qsa.py
+@@ -447,7 +447,7 @@
+             if head_size != 256:
+                 raise NotImplementedError("QSA NVFP4 requires head_dim=256")
+             cap = current_platform.get_device_capability()
+-            if cap is None or cap < (8, 9) or cap.major not in (8, 9, 10):
++            if cap is None or cap < (8, 9) or cap.major not in (8, 9, 10, 12):
+                 raise NotImplementedError(f"QSA NVFP4 is not supported on {cap}")
+         self.cache_head_size = (
+             nvfp4_kv_cache_full_dim(head_size) if self.is_nvfp4 else head_size

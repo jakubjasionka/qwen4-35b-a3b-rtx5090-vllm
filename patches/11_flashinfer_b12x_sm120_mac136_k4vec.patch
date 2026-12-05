@@ -1,0 +1,79 @@
+--- a/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/moe_dispatch.py
++++ b/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/moe_dispatch.py
+@@ -2454,8 +2454,14 @@
+ 
+     sm_count = get_num_sm(torch.device("cuda"))
+     base_mac = min(get_max_active_clusters(1), sm_count)
+-    tuned_static_mac = _lookup_mac_ladder(_STATIC_MAC_LADDER, routed_rows)
+-    static_mac = min(tuned_static_mac or base_mac, base_mac)
++    # _STATIC_MAC_LADDER was tuned for 110-SM SM120 parts (capping M=16/32/64 at 92 CTAs).
++    # On 170-SM RTX 5090, mac=136 (80% SMs, leaves 34 SMs for shared_expert aux stream)
++    # cuts MoEStaticKernel latency by -603us @M=16, -50us @M=32, -505us @M=64.
++    if base_mac >= 160 and routed_rows <= 1024 and activation_precision == "fp4":
++        static_mac = min(136, base_mac)
++    else:
++        tuned_static_mac = _lookup_mac_ladder(_STATIC_MAC_LADDER, routed_rows)
++        static_mac = min(tuned_static_mac or base_mac, base_mac)
+     if activation_precision == "fp4" and not use_micro and routed_rows < 40:
+         static_mac = min(static_mac, 64)
+ 
+--- a/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/moe_direct_micro_kernel.py
++++ b/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/moe_direct_micro_kernel.py
+@@ -4315,6 +4315,57 @@
+                                 gw_b2, gw_b3, smem_xh, xh_base_tail + xh_off3
+                             )
+                         )
++                elif cutlass.const_expr(
++                    cfg.k_segments_aligned
++                    and cfg.k_segments == 4
++                    and self.is_gated
++                    and not self.w4a16_mode
++                    and not self.scale_format_e8m0_k32
++                ):
++                    # Vectorized 16B weight loads + single u32 scale word per lane for K=2048.
++                    uw_a0, uw_a1, uw_a2, uw_a3 = ld_global_nc_v4_u32(up_byte_addr)
++                    uw_b0, uw_b1, uw_b2, uw_b3 = ld_global_nc_v4_u32(
++                        up_byte_addr + Int64(16)
++                    )
++                    gw_a0, gw_a1, gw_a2, gw_a3 = ld_global_nc_v4_u32(gate_byte_addr)
++                    gw_b0, gw_b1, gw_b2, gw_b3 = ld_global_nc_v4_u32(
++                        gate_byte_addr + Int64(16)
++                    )
++                    sf_word_u = ld_global_nc_u32(
++                        w1s_base_addr + ebase_sf + bsf_base_u + col_blk_off
++                    )
++                    sf_word_g = ld_global_nc_u32(
++                        w1s_base_addr + ebase_sf + bsf_base_g + col_blk_off
++                    )
++                    sf_u0, sf_u1, sf_u2, sf_u3 = self._scale_word_to_f32x4(sf_word_u)
++                    sf_g0, sf_g1, sf_g2, sf_g3 = self._scale_word_to_f32x4(sf_word_g)
++                    xh_base0 = (
++                        xh_buf_base + lane * Int32(32) + (lane >> Int32(1))
++                    )
++                    dot_u0, dot_g0 = self._block_dot_hfma2_pair_for_math(
++                        uw_a0, uw_a1, gw_a0, gw_a1, smem_xh, xh_base0
++                    )
++                    dot_u1, dot_g1 = self._block_dot_hfma2_pair_for_math(
++                        uw_a2, uw_a3, gw_a2, gw_a3, smem_xh, xh_base0 + Int32(8)
++                    )
++                    dot_u2, dot_g2 = self._block_dot_hfma2_pair_for_math(
++                        uw_b0, uw_b1, gw_b0, gw_b1, smem_xh, xh_base0 + Int32(16)
++                    )
++                    dot_u3, dot_g3 = self._block_dot_hfma2_pair_for_math(
++                        uw_b2, uw_b3, gw_b2, gw_b3, smem_xh, xh_base0 + Int32(24)
++                    )
++                    partial_up = (
++                        sf_u0 * dot_u0
++                        + sf_u1 * dot_u1
++                        + sf_u2 * dot_u2
++                        + sf_u3 * dot_u3
++                    )
++                    partial_gate = (
++                        sf_g0 * dot_g0
++                        + sf_g1 * dot_g1
++                        + sf_g2 * dot_g2
++                        + sf_g3 * dot_g3
++                    )
+                 else:
+                     partial_up = Float32(0.0)
+                     partial_gate = Float32(0.0)

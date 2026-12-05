@@ -1,0 +1,37 @@
+--- a/vllm/model_executor/layers/quantization/online/fp8.py
++++ b/vllm/model_executor/layers/quantization/online/fp8.py
+@@ -562,6 +562,34 @@
+             )
+             return torch.nn.functional.linear(x, weight_dequant.t(), bias)
+ 
++        # Hybrid zero-repack W8A16 dispatch for small decode M on sm_120:
++        # reuses CutlassFP8's col-major [K, N] view of contiguous [N, K] FP8 weight
++        # with zero activation quantization (relL2 ~2.66% vs ~3.75% W8A8) and higher
++        # memory BW, while large M (c=8, prefill) stays on AOT Cutlass FP8 Tensor Cores.
++        if (
++            bias is None
++            and not isinstance(x, QuantizedActivation)
++            and x.ndim == 2
++            and isinstance(self.fp8_linear, CutlassFP8ScaledMMLinearKernel)
++            and not envs.VLLM_BATCH_INVARIANT
++            and current_platform.is_device_capability_family(120)
++        ):
++            from vllm.model_executor.layers.quantization.online._fp8_w8a16_triton import (
++                fp8_w8a16_triton_mm,
++                get_hybrid_w8a16_max_m,
++            )
++
++            max_m = get_hybrid_w8a16_max_m()
++            if 0 < x.shape[0] <= max_m:
++                out = fp8_w8a16_triton_mm(
++                    x,
++                    layer.weight,
++                    layer.weight_scale,
++                    logical_n=self.fp8_linear.logical_output_size,
++                )
++                if out is not None:
++                    return out
++
+         return self.fp8_linear.apply_weights(layer, x, bias)
+ 
+ 

@@ -1,0 +1,214 @@
+--- a/vllm/v1/worker/gpu/spec_decode/dflash/utils.py
++++ b/vllm/v1/worker/gpu/spec_decode/dflash/utils.py
+@@ -1,16 +1,80 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++import copy
++import gc
++import os
++
++import torch
+ import torch.nn as nn
+ 
+ from vllm.config import VllmConfig, replace
++from vllm.logger import init_logger
+ from vllm.model_executor.model_loader import get_model
+ from vllm.model_executor.model_loader.utils import get_draft_load_config
+ from vllm.v1.worker.gpu.spec_decode.eagle.utils import (
+-    _should_share,
+     get_target_lm_head,
+     maybe_share_target_embed,
++    share_target_lm_head,
+ )
+ 
++logger = init_logger(__name__)
++
++
++def _offload_param_to_uva_host(module: nn.Module, attr: str, label: str) -> int:
++    """Move a 2D lookup table parameter from GPU VRAM to THP pinned host RAM
++    exposed as a zero-copy CUDA UVA tensor (bit-exact, CUDA-Graph compatible).
++    Returns freed VRAM bytes."""
++    param = getattr(module, attr, None)
++    if param is None or not isinstance(param, torch.Tensor) or not param.is_cuda:
++        return 0
++    from vllm.utils.platform_utils import is_uva_available
++    from vllm.utils.torch_utils import get_accelerator_view_from_cpu_tensor
++
++    if not is_uva_available():
++        logger.warning("UVA unavailable; skipping host offload for %s", label)
++        return 0
++
++    src = param.detach().contiguous()
++    nbytes = src.numel() * src.element_size()
++    packed = None
++    cpu_t = None
++    if nbytes >= (1 << 24):  # >= 16 MiB: use THP huge pages to avoid PCIe TLB misses
++        try:
++            from vllm.models.deepseek_v41.common.engram import (
++                _allocate_huge_page_storage,
++            )
++
++            packed = _allocate_huge_page_storage(nbytes)
++            if packed is not None:
++                cpu_t = packed.view(src.dtype).view(src.shape)
++        except Exception as exc:
++            logger.warning("THP alloc failed for %s (%s); falling back to pin_memory", label, exc)
++    if cpu_t is None:
++        cpu_t = torch.empty(src.shape, dtype=src.dtype, device="cpu", pin_memory=True)
++
++    cpu_t.copy_(src, non_blocking=False)
++    torch.cuda.synchronize()
++    uva_view = get_accelerator_view_from_cpu_tensor(cpu_t)
++
++    # Hold strong refs to host backing storage so GC never unmaps the UVA buffer.
++    refs = getattr(module, "_uva_host_refs", None)
++    if refs is None:
++        refs = {}
++        module._uva_host_refs = refs  # type: ignore[attr-defined]
++    refs[attr] = (packed, cpu_t)
++
++    setattr(module, attr, nn.Parameter(uva_view, requires_grad=False))
++    del src, param
++    logger.info(
++        "Offloaded %s (%s, %s, %.1f MiB) to %s pinned host RAM (UVA zero-copy).",
++        label,
++        tuple(uva_view.shape),
++        uva_view.dtype,
++        nbytes / (1024**2),
++        "THP" if packed is not None else "4K",
++    )
++    return nbytes
++
+ 
+ def load_dflash_model(target_model: nn.Module, vllm_config: VllmConfig) -> nn.Module:
+     from vllm.compilation.backends import set_model_tag
+@@ -18,9 +82,58 @@
+         dflash_has_any_non_causal,
+     )
+ 
++    target_language_model = (
++        target_model.get_language_model()
++        if hasattr(target_model, "get_language_model")
++        else target_model
++    )
++    # MuseGlimmerForCausalLM marks its inner MuseGlimmerModel as the language
++    # model, so get_language_model() already returns the inner module and has
++    # no .model of its own.
++    target_inner = getattr(target_language_model, "model", target_language_model)
++
++    freed_bytes = 0
++    if os.environ.get("VLLM_UVA_EMBED_TOKENS", "0") == "1":
++        target_embed = getattr(target_inner, "embed_tokens", None)
++        if target_embed is not None:
++            freed_bytes += _offload_param_to_uva_host(
++                target_embed, "weight", "target.embed_tokens.weight"
++            )
++            if freed_bytes:
++                gc.collect()
++                torch.cuda.empty_cache()
++
+     speculative_config = vllm_config.speculative_config
+     assert speculative_config is not None
+     draft_model_config = speculative_config.draft_model_config
++    draft_load_config = get_draft_load_config(vllm_config)
++    draft_quant_override = None
++
++    if os.environ.get("VLLM_DFLASH2_FP8_DENSE", "0") == "1" and (
++        draft_model_config.quantization is None
++    ):
++        from vllm.config.quantization import QuantizationConfigArgs
++
++        draft_model_config = copy.copy(draft_model_config)
++        draft_model_config.quantization = "online"
++        draft_model_config.quantization_config = QuantizationConfigArgs(
++            targets={
++                "*mlp.gate_up_proj": "fp8_per_channel",
++                "*mlp.down_proj": "fp8_per_channel",
++                "*self_attn.o_proj": "fp8_per_channel",
++                "*fc": "fp8_per_channel",
++            }
++        )
++        speculative_config = copy.copy(speculative_config)
++        speculative_config.draft_model_config = draft_model_config
++        draft_quant_override = VllmConfig.get_quantization_config(
++            draft_model_config, draft_load_config
++        )
++        logger.info(
++            "Enabled online fp8_per_channel for DFlash2 dense layers "
++            "(gate_up_proj, down_proj, o_proj, fc; qkv_proj kept BF16 for fused KV)."
++        )
++
+     # Select an attention backend that supports the drafter's attention: mixing
+     # a non-causal layer onto a causal-only backend would fail.
+     draft_vllm_config = replace(
+@@ -38,38 +151,50 @@
+             if speculative_config.kv_cache_dtype is not None
+             else vllm_config.cache_config
+         ),
+-        load_config=get_draft_load_config(vllm_config),
++        load_config=draft_load_config,
+     )
++    if draft_quant_override is not None:
++        draft_vllm_config.speculative_config = speculative_config
++        draft_vllm_config.quant_config = draft_quant_override
+     draft_vllm_config = speculative_config.apply_draft_eplb_overrides(draft_vllm_config)
+     with set_model_tag("dflash_head"):
+         dflash_model = get_model(
+             vllm_config=draft_vllm_config, model_config=draft_model_config
+         )
+ 
+-    target_language_model = (
+-        target_model.get_language_model()
+-        if hasattr(target_model, "get_language_model")
+-        else target_model
+-    )
+-    # MuseGlimmerForCausalLM marks its inner MuseGlimmerModel as the language
+-    # model, so get_language_model() already returns the inner module and has
+-    # no .model of its own.
+-    target_inner = getattr(target_language_model, "model", target_language_model)
+     draft_inner = dflash_model.model
+ 
+     maybe_share_target_embed(dflash_model, draft_inner, target_inner)
+ 
++    if os.environ.get("VLLM_UVA_DFLASH2_SELECTOR", "0") == "1":
++        selector = getattr(draft_inner, "candidate_selector", None)
++        if selector is not None:
++            freed_bytes += _offload_param_to_uva_host(
++                selector,
++                "predecessor_codebook",
++                "dflash2.candidate_selector.predecessor_codebook",
++            )
++            freed_bytes += _offload_param_to_uva_host(
++                selector,
++                "successor_codebook",
++                "dflash2.candidate_selector.successor_codebook",
++            )
++
+     target_lm_head = get_target_lm_head(target_model, target_language_model)
+-    draft_lm_head = getattr(dflash_model, "lm_head", None)
+-    if (
+-        target_lm_head is not None
+-        and not getattr(dflash_model.config, "has_own_lm_head", False)
+-        and _should_share(
+-            dflash_model, "has_own_lm_head", draft_lm_head, target_lm_head
++    share_target_lm_head(
++        dflash_model,
++        target_lm_head,
++        speculative_config.draft_lm_head_quantization,
++        can_share=not getattr(dflash_model.config, "has_own_lm_head", False),
++    )
++
++    if freed_bytes or draft_quant_override is not None:
++        gc.collect()
++        torch.cuda.empty_cache()
++        logger.info(
++            "Total UVA lookup table VRAM freed: %.1f MiB (%.2f GiB).",
++            freed_bytes / (1024**2),
++            freed_bytes / (1024**3),
+         )
+-    ):
+-        if draft_lm_head is not None:
+-            del dflash_model.lm_head
+-        dflash_model.lm_head = target_lm_head
+ 
+     return dflash_model

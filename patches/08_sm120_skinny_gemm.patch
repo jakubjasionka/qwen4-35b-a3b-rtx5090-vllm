@@ -1,0 +1,155 @@
+--- a/vllm/model_executor/kernels/linear/cute_dsl/skinny_gemm_plans.py
++++ b/vllm/model_executor/kernels/linear/cute_dsl/skinny_gemm_plans.py
+@@ -485,12 +485,103 @@
+     },
+ }
+ 
++# RTX 5090 (sm_120, 170 SMs, 1792 GB/s GDDR7): cold-L2 CUDA-graph tuned BF16
++# plans for Qwen4-35B-A3B (H=2048, TP=1) + DFlash2 (5-layer GQA).
++# Every M=7/8/16 entry beat cuBLAS 13.4 with exact BF16 accuracy (relL2 ~0.165% vs FP32).
++SM120_SKINNY_GEMM_PLANS: dict[tuple[int, int], SkinnyGemmPlan] = {
++    # Shared expert gate (40x).
++    (1, 2048): {
++        1: SkinnyGemmConfig(1, 128, 1, vector_width=4, static_k=2048),
++        2: SkinnyGemmConfig(2, 128, 1, k_unroll=2, static_k=2048),
++        4: SkinnyGemmConfig(4, 128, 1, static_k=2048),
++        8: SkinnyGemmConfig(8, 128, 1, static_k=2048),
++    },
++    # GDN in_proj_ba (30x): 8.2 -> 1.3 us @ M=8.
++    (64, 2048): {
++        1: SkinnyGemmConfig(1, 128, 1, static_k=2048),
++        2: SkinnyGemmConfig(2, 128, 1, static_k=2048),
++        4: SkinnyGemmConfig(4, 128, 1, static_k=2048),
++        8: SkinnyGemmConfig(8, 128, 1, static_k=2048),
++    },
++    # DFlash2 candidate_selector.hidden_projection (M=7 @ c=1) & narrow 256x2048.
++    (256, 2048): {
++        1: SkinnyGemmConfig(1, 128, 1, static_k=2048),
++        2: SkinnyGemmConfig(2, 128, 1, static_k=2048),
++        4: SkinnyGemmConfig(4, 128, 1, static_k=2048),
++        7: SkinnyGemmConfig(7, 128, 1, static_k=2048),
++        8: SkinnyGemmConfig(8, 128, 1, static_k=2048),
++    },
++    # DFlash2 attention_conv / mlp_conv kernel_projection (10x): 3.2 -> 2.4 us @ M=8.
++    (512, 2048): {
++        8: SkinnyGemmConfig(8, 64, 2, static_k=2048),
++    },
++    # Shared expert gate_up_proj (40x): 11.6 -> 3.4 us @ M=8 (unblocks cooperative b12x MoE!).
++    (1024, 2048): {
++        1: SkinnyGemmConfig(1, 64, 2, static_k=2048),
++        2: SkinnyGemmConfig(2, 64, 2, static_k=2048),
++        4: SkinnyGemmConfig(4, 64, 2, static_k=2048),
++        8: SkinnyGemmConfig(8, 64, 2, static_k=2048),
++        16: SkinnyGemmConfig(16, 128, 2, static_k=2048),
++    },
++    # DFlash2 self_attn.o_proj (5x): 11.9 -> 5.5 us @ M=8, 12.0 -> 7.1 us @ M=16.
++    (2048, 2048): {
++        1: SkinnyGemmConfig(1, 64, 4, k_unroll=4, static_k=2048),
++        2: SkinnyGemmConfig(2, 128, 2, vector_width=4, static_k=2048),
++        4: SkinnyGemmConfig(4, 64, 2, vector_width=4, static_k=2048),
++        8: SkinnyGemmConfig(8, 64, 4, static_k=2048),
++        16: SkinnyGemmConfig(16, 64, 2, static_k=2048),
++    },
++    # DFlash2 qkv_proj (5x) & _fused_kv_weight (1x): 12.2 -> 6.6 us @ M=8, 12.3 -> 8.3 us @ M=16.
++    (2560, 2048): {
++        1: SkinnyGemmConfig(1, 64, 2, vector_width=4, static_k=2048),
++        2: SkinnyGemmConfig(2, 128, 2, vector_width=4, static_k=2048),
++        4: SkinnyGemmConfig(4, 128, 2, static_k=2048),
++        8: SkinnyGemmConfig(8, 64, 4, static_k=2048),
++        16: SkinnyGemmConfig(16, 64, 2, static_k=2048),
++    },
++    # GDN out_proj (30x) & QSA o_proj (10x): 22.3 -> 9.5 us (1763 GB/s!) @ M=8, 22.3 -> 12.8 us @ M=16.
++    (2048, 4096): {
++        1: SkinnyGemmConfig(1, 128, 1, static_k=4096),
++        2: SkinnyGemmConfig(2, 128, 2, vector_width=4, static_k=4096),
++        4: SkinnyGemmConfig(4, 64, 2, k_unroll=4, static_k=4096),
++        8: SkinnyGemmConfig(8, 128, 1, static_k=4096),
++        16: SkinnyGemmConfig(16, 64, 2, static_k=4096),
++    },
++    # DFlash2 mlp.down_proj (5x): 32.7 -> 13.5 us @ M=8, 32.9 -> 18.6 us @ M=16.
++    (2048, 6144): {
++        8: SkinnyGemmConfig(8, 128, 2, static_k=6144),
++        16: SkinnyGemmConfig(16, 64, 2, static_k=6144),
++    },
++    # DFlash2 fc (1x): 53.4 -> 24.2 us @ M=8, 53.6 -> 30.5 us @ M=16.
++    (2048, 10240): {
++        8: SkinnyGemmConfig(8, 128, 2, static_k=10240),
++        16: SkinnyGemmConfig(16, 64, 2, static_k=10240),
++    },
++    # QSA qkv_proj+indexer (10x): 26.6 -> 22.1 us @ M=8.
++    (9856, 2048): {
++        1: SkinnyGemmConfig(1, 32, 4, k_unroll=2, vector_width=8, static_k=2048),
++        2: SkinnyGemmConfig(2, 64, 2, k_unroll=1, vector_width=4, static_k=2048),
++        8: SkinnyGemmConfig(8, 64, 2, static_k=2048),
++    },
++    # PLE kv_proj (1x): 27.4 -> 24.5 us @ M=8.
++    (10240, 2048): {
++        8: SkinnyGemmConfig(8, 64, 2, static_k=2048),
++    },
++    # GDN in_proj_qkvz (30x) & DFlash2 mlp.gate_up_proj (5x): 32.7 -> 27.1 us @ M=8.
++    (12288, 2048): {
++        1: SkinnyGemmConfig(1, 32, 4, k_unroll=4, vector_width=8, static_k=2048),
++        2: SkinnyGemmConfig(2, 64, 2, k_unroll=2, vector_width=4, static_k=2048),
++        8: SkinnyGemmConfig(8, 64, 2, static_k=2048),
++    },
++}
++
+ SKINNY_GEMM_PLANS_BY_CAPABILITY: dict[
+     tuple[int, int] | None, dict[tuple[int, int], SkinnyGemmPlan]
+ ] = {
+     (10, 0): SM100_SKINNY_GEMM_PLANS,
+     # B300: every entry also beats cuBLAS by at least 10% on SM103.
+     (10, 3): SM100_SKINNY_GEMM_PLANS,
++    (12, 0): SM120_SKINNY_GEMM_PLANS,
+     (12, 1): SM121_SKINNY_GEMM_PLANS,
+ }
+ 
+--- a/vllm/model_executor/warmup/kernel_warmup.py
++++ b/vllm/model_executor/warmup/kernel_warmup.py
+@@ -333,7 +333,9 @@
+             worker.scheduler_config.max_num_batched_tokens,
+         )
+ 
+-    if current_platform.has_device_capability(90):
++    if current_platform.is_device_capability(
++        90
++    ) or current_platform.is_device_capability_family(100):
+         _warmup_ll_bf16_router_gemm(worker.get_model())
+ 
+     _warmup_gemm_rs_ar()
+@@ -343,6 +345,10 @@
+         # to the shared JIT warmup infrastructure.
+         # https://github.com/vllm-project/vllm/pull/47451
+         _warmup_skinny_gemm(worker.get_model())
++        speculator = getattr(getattr(worker, "model_runner", None), "speculator", None)
++        draft_model = getattr(speculator, "model", None)
++        if isinstance(draft_model, torch.nn.Module):
++            _warmup_skinny_gemm(draft_model)
+         cutedsl_warmup()
+ 
+     if process_local_only:
+--- a/vllm/model_executor/models/qwen3_dflash.py
++++ b/vllm/model_executor/models/qwen3_dflash.py
+@@ -704,9 +704,19 @@
+         # --- Fused KV projection (one GEMM for all layers) ---
+         normed_context_states = self._normalize_context_states(context_states)
+         if self._fused_kv_weight is not None:
+-            all_kv_flat = F.linear(
+-                normed_context_states, self._fused_kv_weight, self._fused_kv_bias
+-            )
++            if (
++                self._fused_kv_bias is None
++                and self._fused_kv_weight.dtype == torch.bfloat16
++                and normed_context_states.is_cuda
++                and normed_context_states.dim() == 2
++            ):
++                all_kv_flat = torch.ops.vllm.cuda_skinny_unquantized_gemm(
++                    normed_context_states, self._fused_kv_weight
++                )
++            else:
++                all_kv_flat = F.linear(
++                    normed_context_states, self._fused_kv_weight, self._fused_kv_bias
++                )
+             all_kv = all_kv_flat.view(num_ctx, num_layers, 2, num_kv_heads, head_dim)
+         elif self._context_kv_proj is not None:
+             all_kv = self._context_kv_proj(normed_context_states).view(

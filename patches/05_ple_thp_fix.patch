@@ -1,0 +1,28 @@
+--- a/vllm/models/qwen4_exp/common/ngram_embedding.py
++++ b/vllm/models/qwen4_exp/common/ngram_embedding.py
+@@ -747,6 +747,25 @@
+             return torch.empty(
+                 num_embeddings, embedding_dim, dtype=dtype, device="meta"
+             )
++        if getattr(self, "_use_thp", True):
++            try:
++                from vllm.models.deepseek_v41.common.engram import (
++                    _allocate_huge_page_storage,
++                )
++
++                elem_size = torch.empty((), dtype=dtype).element_size()
++                num_bytes = num_embeddings * embedding_dim * elem_size
++                if num_bytes >= (1 << 24):  # >= 16 MiB
++                    packed = _allocate_huge_page_storage(num_bytes)
++                    if packed is not None:
++                        self._thp_packed = packed
++                        logger.info(
++                            "PLE pinned embedding allocated with THP huge pages (%.2f GiB).",
++                            num_bytes / (1 << 30),
++                        )
++                        return packed.view(dtype).view(num_embeddings, embedding_dim)
++            except Exception as exc:
++                logger.warning("PLE THP allocation skipped (%s); using pin_memory.", exc)
+         return torch.empty(
+             num_embeddings,
+             embedding_dim,
