@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.so
+*.orig
+*.rej
+*.safetensors
+*.bin
+*.pt
+*.nsys-rep
+*.sqlite
+*.qdstrm
+.env
+*.pid
+vllm_qwen4*.log
+chat_ui.log
+.DS_Store
