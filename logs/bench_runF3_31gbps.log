@@ -1,0 +1,32 @@
+=== BENCH [runF3_gddr7_31gbps_nvml3000] | RadixArk/Qwen4-35B-A3B-NVFP4 ===
+VRAM start: 31431 MiB, 717 MiB, 32607 MiB
+KV config : {'block_size': '1216', 'cache_dtype': 'nvfp4', 'enable_prefix_caching': 'True', 'kv_cache_max_concurrency': '4.675531914893617', 'kv_cache_memory_bytes': '6500000000', 'kv_cache_size_tokens': '612831', 'mamba_ssm_cache_dtype': 'bfloat16', 'num_gpu_blocks': '879'}
+SANITY: 1591=True warsaw=True | text='1591, Warsaw'
+
+--- SINGLE-STREAM (c=1, uncached, temp=0) ---
+  prose       : ct=384 TTFT= 83.1ms dec= 306.5 tok/s | acc=12.4% p0=51.2% AL=1.87 steps/s=164.0 ( 6.1ms/step)
+  conv        : ct=384 TTFT= 80.8ms dec= 379.7 tok/s | acc=19.0% p0=61.8% AL=2.33 steps/s=163.6 ( 6.1ms/step)
+  code-lru    : ct=512 TTFT= 81.4ms dec= 485.1 tok/s | acc=28.5% p0=71.5% AL=2.99 steps/s=163.3 ( 6.1ms/step)
+  struct-json : ct=512 TTFT= 81.8ms dec= 862.3 tok/s | acc=63.2% p0=96.8% AL=5.42 steps/s=160.3 ( 6.2ms/step)
+  gsm8k-think : ct=170 TTFT= 79.8ms dec= 584.7 tok/s | acc=36.6% p0=81.2% AL=3.56 steps/s=166.1 ( 6.0ms/step) | ok18=True
+  math-think  : ct=512 TTFT= 82.6ms dec= 799.8 tok/s | acc=56.0% p0=90.4% AL=4.92 steps/s=162.8 ( 6.1ms/step) | ok7_7=True
+  AVG c=1 dec :  569.7 tok/s
+
+--- CONCURRENCY SWEEP (prose C++, 256 tok, thinking=False) ---
+  c=1: per_stream= 394.3 agg= 350.7 tok/s TTFT=  83.1ms | acc=20.1% p0=62.3% AL=2.41 steps/s=145.2 ( 6.9ms/step)
+  c=2: per_stream= 375.1 agg= 591.3 tok/s TTFT= 166.6ms | acc=22.8% p0=68.5% AL=2.59 steps/s=227.5 ( 4.4ms/step)
+  c=4: per_stream= 267.7 agg= 869.3 tok/s TTFT= 170.1ms | acc=19.8% p0=62.8% AL=2.39 steps/s=362.5 ( 2.8ms/step)
+  c=8: per_stream= 221.9 agg=1448.7 tok/s TTFT= 169.2ms | acc=21.1% p0=66.5% AL=2.48 steps/s=587.1 ( 1.7ms/step)
+
+--- PREFILL SWEEP + NEEDLE (uncached, max_tokens=24) ---
+  actual= 2040 tok | TTFT=   78.7ms | prefill=   25906 tok/s
+  actual=16823 tok | TTFT=  482.8ms | prefill=   34842 tok/s
+  actual=34343 tok | TTFT=  989.6ms | prefill=   34703 tok/s
+  actual=69026 tok | TTFT= 1994.3ms | prefill=   34612 tok/s
+  NEEDLE (55849 tok): hit=True | TTFT=1673ms | ans='COBALT-7492-SIGMA'
+  NEEDLE (111249 tok): hit=True | TTFT=3299ms | ans='COBALT-7492-SIGMA'
+VRAM end  : 31431 MiB, 717 MiB, 32607 MiB
+  [prose] bit_exact=True | run1=200tok/0.603s (331.6 t/s) | run2=200tok/0.587s (340.8 t/s)
+  [code ] bit_exact=True | run1=200tok/0.542s (368.9 t/s) | run2=200tok/0.541s (369.4 t/s)
+  [math ] bit_exact=True | run1=200tok/0.353s (566.5 t/s) | run2=200tok/0.353s (566.2 t/s)
+DETERMINISM_ALL_OK=True

@@ -1,0 +1,126 @@
+=== SET NVML MEM OFFSET -> +4000 MHz (rc=0) ===
+=== BENCH [ab_nvml_4000] | RadixArk/Qwen4-35B-A3B-NVFP4 ===
+VRAM start: 31432 MiB, 716 MiB, 32607 MiB
+KV config : {'block_size': '1216', 'cache_dtype': 'nvfp4', 'enable_prefix_caching': 'True', 'kv_cache_max_concurrency': '4.675531914893617', 'kv_cache_memory_bytes': '6500000000', 'kv_cache_size_tokens': '612831', 'mamba_ssm_cache_dtype': 'bfloat16', 'num_gpu_blocks': '879'}
+SANITY: 1591=True warsaw=True | text='**1591**\n\nThe capital of Poland is **Warsaw**.'
+
+--- SINGLE-STREAM (c=1, uncached, temp=0) ---
+  prose       : ct=384 TTFT= 83.0ms dec= 310.8 tok/s | acc=16.2% p0=60.6% AL=2.13 steps/s=146.0 ( 6.8ms/step)
+  conv        : ct=384 TTFT= 80.7ms dec= 336.6 tok/s | acc=18.8% p0=58.4% AL=2.31 steps/s=145.9 ( 6.9ms/step)
+  code-lru    : ct=512 TTFT= 84.2ms dec= 465.5 tok/s | acc=31.7% p0=74.8% AL=3.22 steps/s=144.8 ( 6.9ms/step)
+  struct-json : ct=512 TTFT= 81.9ms dec= 771.7 tok/s | acc=63.2% p0=90.5% AL=5.42 steps/s=143.5 ( 7.0ms/step)
+  gsm8k-think : ct=108 TTFT= 91.6ms dec= 524.8 tok/s | acc=37.6% p0=80.0% AL=3.63 steps/s=147.1 ( 6.8ms/step) | ok18=True
+  math-think  : ct=512 TTFT= 82.5ms dec= 678.8 tok/s | acc=52.9% p0=91.7% AL=4.71 steps/s=144.8 ( 6.9ms/step) | ok7_7=True
+  AVG c=1 dec :  514.7 tok/s
+
+--- CONCURRENCY SWEEP (prose C++, 256 tok, thinking=False) ---
+  c=1: per_stream= 348.5 agg= 314.0 tok/s TTFT=  83.4ms | acc=19.8% p0=63.6% AL=2.38 steps/s=131.3 ( 7.6ms/step)
+  c=2: per_stream= 298.8 agg= 476.8 tok/s TTFT= 176.8ms | acc=19.4% p0=65.9% AL=2.35 steps/s=202.1 ( 4.9ms/step)
+  c=4: per_stream= 261.1 agg= 785.2 tok/s TTFT= 177.6ms | acc=22.2% p0=66.4% AL=2.55 steps/s=310.6 ( 3.2ms/step)
+  c=8: per_stream= 187.7 agg=1222.7 tok/s TTFT= 174.3ms | acc=19.4% p0=63.7% AL=2.36 steps/s=519.4 ( 1.9ms/step)
+VRAM end  : 31425 MiB, 723 MiB, 32607 MiB
+=== SET NVML MEM OFFSET -> +3400 MHz (rc=0) ===
+=== BENCH [ab_nvml_3400] | RadixArk/Qwen4-35B-A3B-NVFP4 ===
+VRAM start: 31426 MiB, 722 MiB, 32607 MiB
+KV config : {'block_size': '1216', 'cache_dtype': 'nvfp4', 'enable_prefix_caching': 'True', 'kv_cache_max_concurrency': '4.675531914893617', 'kv_cache_memory_bytes': '6500000000', 'kv_cache_size_tokens': '612831', 'mamba_ssm_cache_dtype': 'bfloat16', 'num_gpu_blocks': '879'}
+SANITY: 1591=True warsaw=True | text='37 * 43 = 1591\n\nThe capital of Poland is Warsaw.'
+
+--- SINGLE-STREAM (c=1, uncached, temp=0) ---
+  prose       : ct=384 TTFT= 81.7ms dec= 273.0 tok/s | acc=12.9% p0=50.2% AL=1.91 steps/s=143.3 ( 7.0ms/step)
+  conv        : ct=384 TTFT= 97.0ms dec= 345.6 tok/s | acc=19.3% p0=56.1% AL=2.35 steps/s=148.0 ( 6.8ms/step)
+  code-lru    : ct=512 TTFT= 85.0ms dec= 507.2 tok/s | acc=30.2% p0=76.8% AL=3.12 steps/s=162.8 ( 6.1ms/step)
+  struct-json : ct=512 TTFT= 85.1ms dec= 958.4 tok/s | acc=69.3% p0=94.3% AL=5.85 steps/s=165.1 ( 6.1ms/step)
+  gsm8k-think : ct=158 TTFT= 84.2ms dec= 560.6 tok/s | acc=38.5% p0=76.7% AL=3.70 steps/s=153.5 ( 6.5ms/step) | ok18=True
+  math-think  : ct=483 TTFT= 82.4ms dec= 920.0 tok/s | acc=64.3% p0=95.5% AL=5.50 steps/s=168.0 ( 6.0ms/step) | ok7_7=True
+  AVG c=1 dec :  594.1 tok/s
+
+--- CONCURRENCY SWEEP (prose C++, 256 tok, thinking=False) ---
+  c=1: per_stream= 370.4 agg= 332.4 tok/s TTFT=  81.7ms | acc=17.0% p0=58.1% AL=2.19 steps/s=151.9 ( 6.6ms/step)
+  c=2: per_stream= 286.1 agg= 483.6 tok/s TTFT= 166.5ms | acc=17.5% p0=59.5% AL=2.23 steps/s=219.1 ( 4.6ms/step)
+  c=4: per_stream= 276.4 agg= 888.6 tok/s TTFT= 170.0ms | acc=20.2% p0=65.9% AL=2.41 steps/s=368.8 ( 2.7ms/step)
+  c=8: per_stream= 200.1 agg=1272.6 tok/s TTFT= 172.2ms | acc=18.7% p0=62.1% AL=2.31 steps/s=553.0 ( 1.8ms/step)
+VRAM end  : 31424 MiB, 724 MiB, 32607 MiB
+=== SET NVML MEM OFFSET -> +3000 MHz (rc=0) ===
+=== BENCH [ab_nvml_3000] | RadixArk/Qwen4-35B-A3B-NVFP4 ===
+VRAM start: 31424 MiB, 724 MiB, 32607 MiB
+KV config : {'block_size': '1216', 'cache_dtype': 'nvfp4', 'enable_prefix_caching': 'True', 'kv_cache_max_concurrency': '4.675531914893617', 'kv_cache_memory_bytes': '6500000000', 'kv_cache_size_tokens': '612831', 'mamba_ssm_cache_dtype': 'bfloat16', 'num_gpu_blocks': '879'}
+SANITY: 1591=True warsaw=True | text='37 × 43 = 1591\n\nThe capital of Poland is Warsaw.'
+
+--- SINGLE-STREAM (c=1, uncached, temp=0) ---
+  prose       : ct=384 TTFT= 81.6ms dec= 306.0 tok/s | acc=11.9% p0=48.6% AL=1.83 steps/s=167.8 ( 6.0ms/step)
+  conv        : ct=384 TTFT= 84.2ms dec= 389.6 tok/s | acc=18.9% p0=59.4% AL=2.32 steps/s=167.8 ( 6.0ms/step)
+  code-lru    : ct=512 TTFT= 80.0ms dec= 486.6 tok/s | acc=27.4% p0=69.9% AL=2.91 steps/s=167.6 ( 6.0ms/step)
+  struct-json : ct=512 TTFT= 82.8ms dec= 860.0 tok/s | acc=60.8% p0=88.8% AL=5.26 steps/s=164.9 ( 6.1ms/step)
+  gsm8k-think : ct=162 TTFT= 79.8ms dec= 661.8 tok/s | acc=42.2% p0=85.4% AL=3.95 steps/s=168.5 ( 5.9ms/step) | ok18=True
+  math-think  : ct=512 TTFT= 79.3ms dec= 819.6 tok/s | acc=55.9% p0=93.3% AL=4.91 steps/s=166.8 ( 6.0ms/step) | ok7_7=True
+  AVG c=1 dec :  587.3 tok/s
+
+--- CONCURRENCY SWEEP (prose C++, 256 tok, thinking=False) ---
+  c=1: per_stream= 366.6 agg= 330.2 tok/s TTFT=  79.5ms | acc=17.4% p0=47.8% AL=2.22 steps/s=148.3 ( 6.7ms/step)
+  c=2: per_stream= 355.4 agg= 571.8 tok/s TTFT= 162.9ms | acc=20.4% p0=63.8% AL=2.43 steps/s=234.5 ( 4.3ms/step)
+  c=4: per_stream= 291.5 agg= 922.2 tok/s TTFT= 168.2ms | acc=21.8% p0=69.3% AL=2.53 steps/s=369.2 ( 2.7ms/step)
+  c=8: per_stream= 228.3 agg=1437.5 tok/s TTFT= 175.6ms | acc=21.1% p0=65.7% AL=2.48 steps/s=582.6 ( 1.7ms/step)
+VRAM end  : 31416 MiB, 732 MiB, 32607 MiB
+=== SET NVML MEM OFFSET -> +2000 MHz (rc=0) ===
+=== BENCH [ab_nvml_2000] | RadixArk/Qwen4-35B-A3B-NVFP4 ===
+VRAM start: 31416 MiB, 732 MiB, 32607 MiB
+KV config : {'block_size': '1216', 'cache_dtype': 'nvfp4', 'enable_prefix_caching': 'True', 'kv_cache_max_concurrency': '4.675531914893617', 'kv_cache_memory_bytes': '6500000000', 'kv_cache_size_tokens': '612831', 'mamba_ssm_cache_dtype': 'bfloat16', 'num_gpu_blocks': '879'}
+SANITY: 1591=True warsaw=True | text='37 * 43 = 1591\n\nThe capital of Poland is Warsaw.'
+
+--- SINGLE-STREAM (c=1, uncached, temp=0) ---
+  prose       : ct=384 TTFT= 80.7ms dec= 314.9 tok/s | acc=13.0% p0=54.7% AL=1.91 steps/s=165.3 ( 6.1ms/step)
+  conv        : ct=384 TTFT= 84.2ms dec= 368.2 tok/s | acc=17.7% p0=63.2% AL=2.24 steps/s=164.4 ( 6.1ms/step)
+  code-lru    : ct=512 TTFT= 79.4ms dec= 472.4 tok/s | acc=27.0% p0=73.0% AL=2.89 steps/s=164.6 ( 6.1ms/step)
+  struct-json : ct=512 TTFT= 79.6ms dec= 933.5 tok/s | acc=69.6% p0=96.6% AL=5.88 steps/s=160.8 ( 6.2ms/step)
+  gsm8k-think : ct=145 TTFT= 81.4ms dec= 662.1 tok/s | acc=43.7% p0=77.8% AL=4.06 steps/s=165.5 ( 6.0ms/step) | ok18=True
+  math-think  : ct=487 TTFT= 80.2ms dec= 864.5 tok/s | acc=61.5% p0=95.7% AL=5.30 steps/s=163.7 ( 6.1ms/step) | ok7_7=True
+  AVG c=1 dec :  602.6 tok/s
+
+--- CONCURRENCY SWEEP (prose C++, 256 tok, thinking=False) ---
+  c=1: per_stream= 357.2 agg= 322.6 tok/s TTFT=  79.5ms | acc=16.6% p0=55.5% AL=2.16 steps/s=150.0 ( 6.7ms/step)
+  c=2: per_stream= 309.4 agg= 516.1 tok/s TTFT= 164.8ms | acc=16.6% p0=57.6% AL=2.16 steps/s=237.9 ( 4.2ms/step)
+  c=4: per_stream= 258.0 agg= 832.7 tok/s TTFT= 167.9ms | acc=18.3% p0=62.3% AL=2.28 steps/s=364.3 ( 2.7ms/step)
+  c=8: per_stream= 212.6 agg=1366.8 tok/s TTFT= 167.6ms | acc=19.2% p0=62.2% AL=2.34 steps/s=583.3 ( 1.7ms/step)
+VRAM end  : 31416 MiB, 732 MiB, 32607 MiB
+=== SET NVML MEM OFFSET -> +0 MHz (rc=0) ===
+=== BENCH [ab_nvml_0] | RadixArk/Qwen4-35B-A3B-NVFP4 ===
+VRAM start: 31416 MiB, 732 MiB, 32607 MiB
+KV config : {'block_size': '1216', 'cache_dtype': 'nvfp4', 'enable_prefix_caching': 'True', 'kv_cache_max_concurrency': '4.675531914893617', 'kv_cache_memory_bytes': '6500000000', 'kv_cache_size_tokens': '612831', 'mamba_ssm_cache_dtype': 'bfloat16', 'num_gpu_blocks': '879'}
+SANITY: 1591=True warsaw=True | text='1591 Warsaw'
+
+--- SINGLE-STREAM (c=1, uncached, temp=0) ---
+  prose       : ct=384 TTFT= 79.0ms dec= 272.5 tok/s | acc=13.9% p0=56.7% AL=1.97 steps/s=138.0 ( 7.2ms/step)
+  conv        : ct=384 TTFT= 83.0ms dec= 369.0 tok/s | acc=19.4% p0=61.3% AL=2.36 steps/s=157.0 ( 6.4ms/step)
+  code-lru    : ct=512 TTFT= 80.3ms dec= 479.0 tok/s | acc=28.9% p0=76.9% AL=3.02 steps/s=158.4 ( 6.3ms/step)
+  struct-json : ct=512 TTFT= 80.9ms dec= 868.3 tok/s | acc=66.4% p0=90.1% AL=5.65 steps/s=154.6 ( 6.5ms/step)
+  gsm8k-think : ct=153 TTFT= 84.0ms dec= 585.5 tok/s | acc=39.0% p0=73.2% AL=3.73 steps/s=157.9 ( 6.3ms/step) | ok18=True
+  math-think  : ct=510 TTFT= 82.6ms dec= 808.5 tok/s | acc=59.5% p0=88.9% AL=5.16 steps/s=157.3 ( 6.4ms/step) | ok7_7=True
+  AVG c=1 dec :  563.8 tok/s
+
+--- CONCURRENCY SWEEP (prose C++, 256 tok, thinking=False) ---
+  c=1: per_stream= 353.0 agg= 319.0 tok/s TTFT=  80.1ms | acc=18.1% p0=61.1% AL=2.27 steps/s=140.8 ( 7.1ms/step)
+  c=2: per_stream= 299.6 agg= 499.6 tok/s TTFT= 163.5ms | acc=17.3% p0=53.9% AL=2.21 steps/s=226.4 ( 4.4ms/step)
+  c=4: per_stream= 231.7 agg= 779.2 tok/s TTFT= 168.0ms | acc=16.5% p0=55.7% AL=2.16 steps/s=360.7 ( 2.8ms/step)
+  c=8: per_stream= 200.2 agg=1308.8 tok/s TTFT= 170.2ms | acc=19.0% p0=63.4% AL=2.33 steps/s=561.7 ( 1.8ms/step)
+VRAM end  : 31416 MiB, 732 MiB, 32607 MiB
+=== SET NVML MEM OFFSET -> +4000 MHz (rc=0) ===
+=== BENCH [ab_nvml_4000] | RadixArk/Qwen4-35B-A3B-NVFP4 ===
+VRAM start: 31416 MiB, 732 MiB, 32607 MiB
+KV config : {'block_size': '1216', 'cache_dtype': 'nvfp4', 'enable_prefix_caching': 'True', 'kv_cache_max_concurrency': '4.675531914893617', 'kv_cache_memory_bytes': '6500000000', 'kv_cache_size_tokens': '612831', 'mamba_ssm_cache_dtype': 'bfloat16', 'num_gpu_blocks': '879'}
+SANITY: 1591=True warsaw=True | text='**1591**\n\nWarsaw'
+
+--- SINGLE-STREAM (c=1, uncached, temp=0) ---
+  prose       : ct=384 TTFT= 81.2ms dec= 330.6 tok/s | acc=13.5% p0=52.8% AL=1.94 steps/s=170.0 ( 5.9ms/step)
+  conv        : ct=384 TTFT= 80.1ms dec= 411.1 tok/s | acc=20.4% p0=62.7% AL=2.43 steps/s=169.6 ( 5.9ms/step)
+  code-lru    : ct=512 TTFT= 81.8ms dec= 535.2 tok/s | acc=30.9% p0=77.2% AL=3.16 steps/s=169.7 ( 5.9ms/step)
+  struct-json : ct=512 TTFT= 80.8ms dec= 955.8 tok/s | acc=68.4% p0=93.3% AL=5.79 steps/s=166.5 ( 6.0ms/step)
+  gsm8k-think : ct=174 TTFT= 80.2ms dec= 615.3 tok/s | acc=37.8% p0=70.8% AL=3.65 steps/s=170.7 ( 5.9ms/step) | ok18=False
+  math-think  : ct=512 TTFT= 85.6ms dec= 799.5 tok/s | acc=53.6% p0=89.8% AL=4.75 steps/s=169.0 ( 5.9ms/step) | ok7_7=True
+  AVG c=1 dec :  607.9 tok/s
+
+--- CONCURRENCY SWEEP (prose C++, 256 tok, thinking=False) ---
+  c=1: per_stream= 381.5 agg= 341.5 tok/s TTFT=  81.2ms | acc=18.2% p0=58.9% AL=2.28 steps/s=149.4 ( 6.7ms/step)
+  c=2: per_stream= 344.1 agg= 537.0 tok/s TTFT= 164.6ms | acc=18.9% p0=65.5% AL=2.32 steps/s=230.7 ( 4.3ms/step)
+  c=4: per_stream= 275.7 agg= 867.9 tok/s TTFT= 168.4ms | acc=19.4% p0=64.1% AL=2.36 steps/s=367.8 ( 2.7ms/step)
+  c=8: per_stream= 222.5 agg=1469.2 tok/s TTFT= 168.9ms | acc=21.0% p0=66.3% AL=2.47 steps/s=596.2 ( 1.7ms/step)
+VRAM end  : 31424 MiB, 724 MiB, 32607 MiB

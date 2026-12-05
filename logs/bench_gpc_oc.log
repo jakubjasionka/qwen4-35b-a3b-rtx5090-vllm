@@ -1,0 +1,6 @@
+GPC   +0 MHz (PL=600W): dec=163.8 st/s (6.11 ms, Gr=3052M, P~466W) | pf16k(24845t)=  35135 tok/s (TTFT=707.1ms, Gr=3052M, maxP=502.9W, maxT=47C) | det=True Xid=0
+GPC +100 MHz (PL=600W): dec=165.1 st/s (6.06 ms, Gr=3127M, P~476W) | pf16k(24847t)=  35974 tok/s (TTFT=690.7ms, Gr=3127M, maxP=502.6W, maxT=49C) | det=True Xid=0
+GPC +150 MHz (PL=600W): dec=165.2 st/s (6.05 ms, Gr=3187M, P~480W) | pf16k(24847t)=  36211 tok/s (TTFT=686.2ms, Gr=3187M, maxP=496.8W, maxT=49C) | det=True Xid=0
+GPC +200 MHz (PL=600W): dec=166.3 st/s (6.01 ms, Gr=3232M, P~483W) | pf16k(24847t)=  36684 tok/s (TTFT=677.3ms, Gr=3232M, maxP=497.7W, maxT=51C) | det=True Xid=0
+GPC   +0 MHz (PL=600W): dec=162.9 st/s (6.14 ms, Gr=3045M, P~469W) | pf16k(24845t)=  35237 tok/s (TTFT=705.1ms, Gr=3026M, maxP=504.4W, maxT=53C) | det=True Xid=0
+Reset GPC offset -> +0 MHz (mem offset untouched = +3000)
